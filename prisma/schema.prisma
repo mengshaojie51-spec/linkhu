@@ -1,0 +1,115 @@
+// ============================================
+// LinkHub 数据库设计
+// ============================================
+// 【Vibe Coding 教学】
+// 你说："用户可以保存书签，加标签，放收藏夹"
+// AI 翻译成了下面这些模型（表）：
+//   User       → 用户表（注册、登录）
+//   Bookmark   → 书签表（标题、链接、描述）
+//   Tag        → 标签表（前端、后端、设计...）
+//   Collection → 收藏夹（我的学习、工作资料...）
+// 它们之间的关系：
+//   用户 1:N 书签（一个用户有多个书签）
+//   书签 M:N 标签（一个书签可以有多个标签，一个标签可以属于多个书签）
+//   用户 1:N 收藏夹（一个用户有多个收藏夹）
+//   收藏夹 1:N 书签（一个收藏夹里有多个书签）
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ---- 用户表 ----
+model User {
+  id        String   @id @default(cuid())  // 唯一ID，自动生成
+  email     String   @unique               // 邮箱，不能重复
+  password  String                         // 加密后的密码
+  name      String                         // 用户名
+  createdAt DateTime @default(now())       // 注册时间
+  updatedAt DateTime @updatedAt            // 最后更新时间
+
+  // 关联：一个用户拥有多个书签和收藏夹
+  bookmarks   Bookmark[]
+  collections Collection[]
+}
+
+// ---- 书签表 ----
+model Bookmark {
+  id          String   @id @default(cuid())
+  title       String                       // 书签标题
+  url         String                       // 网页链接
+  description String?                      // 描述（可选，? 表示可以为空）
+  favicon     String?                      // 网站图标
+  sortOrder   Int      @default(0)         // 排序顺序（拖拽排序用）
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // 关联：属于哪个用户
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 关联：属于哪个收藏夹（可选）
+  collectionId String?
+  collection   Collection? @relation(fields: [collectionId], references: [id])
+
+  // 关联：多对多 → 一个书签可以有多个标签
+  tags TagOnBookmark[]
+}
+
+// ---- 标签表 ----
+model Tag {
+  id   String @id @default(cuid())
+  name String                              // 标签名：前端、后端、设计...
+
+  // 同一个用户下标签名不能重复
+  userId String
+
+  // 关联：多对多
+  bookmarks TagOnBookmark[]
+
+  @@unique([name, userId])                 // 联合唯一约束
+}
+
+// ---- 书签-标签 关联表（多对多的桥接表）----
+model TagOnBookmark {
+  bookmarkId String
+  tagId      String
+  bookmark   Bookmark @relation(fields: [bookmarkId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([bookmarkId, tagId])                // 联合主键
+}
+
+// ---- 收藏夹表 ----
+model Collection {
+  id          String   @id @default(cuid())
+  name        String                       // 收藏夹名称
+  description String?                      // 描述
+  color       String   @default("#3B82F6") // 收藏夹颜色标识
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // 关联：属于哪个用户
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 关联：收藏夹里的书签
+  bookmarks Bookmark[]
+
+  // 分享链接
+  shares ShareLink[]
+}
+
+// ---- 分享链接表 ----
+model ShareLink {
+  id           String   @id @default(cuid())
+  token        String   @unique              // 分享 token（URL 里的唯一标识）
+  collectionId String                        // 分享的收藏夹
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime?                     // 过期时间（可选）
+}
